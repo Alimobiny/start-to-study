@@ -2,11 +2,11 @@
 
 ## Local reproducible suite (current)
 
-**Release:** exact Azar 1405 day plan (Aban 30 – Dey 4)  
+**Release:** next week (Azar 28 – Dey 4) re-entered from the Dey 1405 table  
 **Runner:** Node.js 24 (vm sandbox, no browser, no downloads)  
 **Command:** `node tests/run-tests.mjs` (or double-click `run_tests.bat`)  
 **Timezone:** logic exercised at fixed Asia/Tehran instants via a controllable clock  
-**Result:** 34 / 34 PASS — verified on the user's Windows machine (2026-11-21)
+**Result:** 37 / 37 PASS — verified on the user's Windows machine (2026-12-16)
 
 | Test | Result |
 |---|---|
@@ -37,13 +37,20 @@
 | `sw.js` passes `node --check` | PASS |
 | SW install precaches the shell; activate cleans old cache versions | PASS |
 | exactPlan covers exactly 2026-11-21 through 2026-12-25 | PASS |
-| Sina nights run to 02:00, including the new Monday night of Dey 23 | PASS |
+| Sina nights run to 02:00, including the new Monday night of Azar 23 | PASS |
 | Engine uses exact data where it differs from the weekly pattern | PASS |
 | Night shifts spill into the next morning (Sunday night → Monday tail) | PASS |
 | Calendar display reflects the exact plan | PASS |
 | Reverts to the weekly pattern after Dey 4 | PASS |
 | Reminder suppressed by the new Monday-night shift, fires in exact free slots | PASS |
 | Rest and events never suppress; sessions and the installment exist in day data | PASS |
+| Next week matches the Dey 1405 table: changed days and unchanged days | PASS |
+| Engine follows the Dey-table week: Di suppresses, events do not | PASS |
+| Day detail lists the new events and the Friday Di shift | PASS |
+
+Mutation check (2026-12-16): with `index.html` temporarily returned to the previous
+schedule, the three new tests and the range-coverage test fail (33/37); with the new
+schedule all 37 pass.
 
 Method: the inline `<script>` is extracted from `index.html`, syntax-checked with
 `node --check`, then executed inside a Node `vm` context with minimal DOM,
@@ -59,8 +66,6 @@ manual checks below.
 ## Manual checks on the user's machine (pending user run)
 
 ### Stage B — system notification
-
-1. Start the dashboard (`اجرای_داشبورد.bat`).
 
 1. Start the dashboard (`اجرای_داشبورد.bat`).
 2. Click «اعلان سیستم: خاموش» in the header and accept the browser prompt.
@@ -79,6 +84,7 @@ manual checks below.
 
 ## Prior runs (history)
 
+- 2026-11-21 exact Azar plan session: 34/34 PASS (same runner, day-plan tests included).
 - 2026-11-20 Stage B session: 21/21 PASS (same runner, notification paths included).
 - 2026-11-20 infrastructure session: 14/14 PASS (same runner, pre-Stage-B product code).
 - 2026-11 container, Chromium/Playwright: 19/19 PASS — details below.

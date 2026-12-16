@@ -179,7 +179,7 @@ const bridge = `
   set state(v) { state = v; },
   save, checkScheduledReminders, shiftIntervalsAround, overlapsShift, insideShift,
   civilMinute, reminderKey, dayIxFromIso, isoDate, dateFromIso,
-  get exactPlan() { return exactPlan; }, shiftsFor, inExactRange,
+  get exactPlan() { return exactPlan; }, shiftsFor, inExactRange, renderDayDetail,
 };`;
 try {
   vm.runInContext(appCode + bridge, sandbox, { filename: 'index.html-inline' });
@@ -515,7 +515,7 @@ test('sw.js passes node --check', () => {
 test('sw install precaches the shell; activate cleans old cache versions', async () => {
   const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
   const cacheName = (swCode.match(/const CACHE = '([^']+)';/) || [])[1];
-  assert(cacheName === 'toloe-aram-pwa-v2', `cache should be bumped to v2, got ${cacheName}`);
+  assert(cacheName === 'toloe-aram-pwa-v3', `cache should be bumped to v3, got ${cacheName}`);
   const added = [];
   const deleted = [];
   let claimed = false;
@@ -568,19 +568,21 @@ test('sw install precaches the shell; activate cleans old cache versions', async
 
 test('exactPlan covers exactly 2026-11-21 through 2026-12-25', () => {
   const keys = Object.keys(app.exactPlan).sort();
-  assert(keys.length === 32, `expected 32 dated entries, got ${keys.length}`);
-  assert(keys[0] === '2026-11-21' && keys[keys.length - 1] === '2026-12-24', 'boundary keys');
+  assert(keys.length === 34, `expected 34 dated entries, got ${keys.length}`);
+  assert(keys[0] === '2026-11-21' && keys[keys.length - 1] === '2026-12-25', 'boundary keys');
   for (const k of keys) assert(k >= '2026-11-21' && k <= '2026-12-25', 'date out of range: ' + k);
-  // Three days are intentionally shift- and event-free, yet still inside the exact
-  // range (so the weekly pattern must NOT apply to them):
-  for (const free of ['2026-11-30', '2026-12-21', '2026-12-25']) {
-    assert(!app.exactPlan[free], `${free} should have no entry`);
-    assert(app.inExactRange(free), `${free} must still count as exact-range`);
-    assert(app.shiftsFor(app.dateFromIso(free)).length === 0, `${free} must display no shifts`);
-  }
+  // One day is intentionally shift- and event-free, yet still inside the exact range
+  // (so the weekly pattern must NOT apply to it):
+  const free = '2026-11-30';
+  assert(!app.exactPlan[free], `${free} should have no entry`);
+  assert(app.inExactRange(free), `${free} must still count as exact-range`);
+  assert(app.shiftsFor(app.dateFromIso(free)).length === 0, `${free} must display no shifts`);
+  // Monday Azar 30 carries a display-only event and so has an entry, but no shift:
+  assert(app.exactPlan['2026-12-21'].sh === undefined, '2026-12-21 must stay shift-free');
+  assert(app.shiftsFor(app.dateFromIso('2026-12-21')).length === 0, '2026-12-21 must display no shifts');
 });
 
-test('Sina nights run to 02:00, including the new Monday night of Dey 23', () => {
+test('Sina nights run to 02:00, including the new Monday night of Azar 23', () => {
   assert(app.exactPlan['2026-11-21'].sh.some(([s, e, n]) => s === 1200 && e === 1560 && n === 'سینا'),
     'Saturday night Sina 20:00-02:00');
   assert(app.exactPlan['2026-12-14'].sh.some(([s, e, n]) => s === 1200 && e === 1560 && n === 'سینا'),
@@ -592,7 +594,7 @@ test('Sina nights run to 02:00, including the new Monday night of Dey 23', () =>
 });
 
 test('engine uses exact data where it differs from the weekly pattern', () => {
-  // Monday 2026-12-14 (Dey 23): exact Sina night, pattern says Mondays are free:
+  // Monday 2026-12-14 (Azar 23): exact Sina night, pattern says Mondays are free:
   const monBase = app.civilMinute('2026-12-14', 0, 0);
   assert(app.insideShift(monBase + 21 * 60) === true, '21:00 on Mon Dec 14 is inside exact Sina night');
   const patMonBase = app.civilMinute('2027-01-11', 0, 0);
@@ -653,6 +655,64 @@ test('rest and events never suppress; sessions and the installment exist in day 
   assert(wed.ev.some(([s, e, n]) => n === 'جلسه' && s === 840 && e === 960), 'session block');
   const thu = app.exactPlan['2026-12-17'];
   assert(thu.ev.some(([s, e, n]) => n === 'پرداخت اقساط' && s === 960 && e === 1080), 'installment event');
+});
+
+// --------------------------- Next week (Azar 28 – Dey 4) from the Dey 1405 table
+// Three days differ from the earlier transcription: Mon Azar 30 and Tue Dey 1 gain
+// a «مهمونی» event; Fri Dey 4 gains a Di morning shift and the «اصفهان» trip.
+
+test('next week matches the Dey 1405 table: changed days and unchanged days', () => {
+  const P = app.exactPlan;
+  const has = (iso, kind, s, e, n) => (P[iso]?.[kind] || []).some(([a, b, name]) => a === s && b === e && name === n);
+  // Changed days:
+  assert(has('2026-12-21', 'ev', 1080, 1320, 'مهمونی'), 'Mon Azar 30 party 18:00-22:00');
+  assert(has('2026-12-22', 'ev', 1200, 1440, 'مهمونی'), 'Tue Dey 1 party 20:00-24:00');
+  assert(has('2026-12-25', 'ev', 840, 1440, 'اصفهان'), 'Fri Dey 4 Isfahan 14:00-24:00');
+  assert(has('2026-12-25', 'sh', 480, 840, 'دی'), 'Fri Dey 4 Di 08:00-14:00');
+  assert(P['2026-12-25'].sh.length === 1, 'Friday must carry exactly one shift');
+  // Unchanged days, as re-read from the Dey table:
+  assert(has('2026-12-19', 'sh', 0, 480, 'پارسیان') && has('2026-12-19', 'sh', 1200, 1560, 'سینا'), 'Sat Azar 28');
+  assert(has('2026-12-19', 'rest', 480, 840), 'Sat Azar 28 rest 08:00-14:00');
+  assert(has('2026-12-20', 'sh', 840, 1200, 'پارسیان'), 'Sun Azar 29 Parsian 14:00-20:00');
+  assert(has('2026-12-22', 'sh', 840, 1200, 'پردیس'), 'Tue Dey 1 Pardis 14:00-20:00');
+  assert(has('2026-12-23', 'ev', 600, 720, 'امادگی جلسه') && has('2026-12-23', 'ev', 840, 960, 'جلسه'), 'Wed Dey 2 session');
+  assert(has('2026-12-23', 'sh', 1200, 1440, 'دی'), 'Wed Dey 2 Di 20:00-24:00');
+  assert(has('2026-12-24', 'sh', 480, 840, 'سینا'), 'Thu Dey 3 Sina 08:00-14:00');
+});
+
+test('engine follows the Dey-table week: Di suppresses, events do not', () => {
+  const fire = (time, day, utc) => {
+    resetScenario();
+    stackEl().children.length = 0;
+    configureStudyReminder({ time, days: [day], lead: 10 });
+    setNow(...utc);
+    app.checkScheduledReminders();
+    return cardCount();
+  };
+  // Fri Dec 25: the Di morning is a real shift and now suppresses what a free day let through.
+  assert(fire('10:00', 6, [2026, 11, 25, 6, 21]) === 0, 'Di 08:00-14:00 must suppress the Friday 10:00 reminder');
+  // The Isfahan trip is display-only: 21:00 fires where the weekly Friday night shift would block it.
+  assert(fire('21:00', 6, [2026, 11, 25, 17, 21]) === 1, 'Isfahan event must not suppress');
+  // Tue Dec 22: Pardis still suppresses; the party after it does not.
+  assert(fire('17:00', 3, [2026, 11, 22, 13, 21]) === 0, 'Pardis 14:00-20:00 must suppress');
+  assert(fire('21:00', 3, [2026, 11, 22, 17, 21]) === 1, 'party is display-only');
+  // Mon Dec 21: party only, no shift at all (the pattern would also leave Monday free).
+  assert(fire('20:00', 2, [2026, 11, 21, 16, 21]) === 1, 'party-only Monday must let the reminder fire');
+});
+
+test('day detail lists the new events and the Friday Di shift', () => {
+  const detail = iso => { app.renderDayDetail(iso); return documentShim.querySelector('#dayDetail').innerHTML; };
+  const mon = detail('2026-12-21');
+  assert(mon.includes('<div class="shift-row"><span>شیفت ثابتی ثبت نشده</span></div>'), 'Monday shows the no-shift note');
+  assert((mon.match(/shift-row/g) || []).length === 2, 'Monday: exactly the no-shift note and the party row');
+  assert(mon.includes('event-row"><span>مهمونی</span><small>۱۸:۰۰ تا ۲۲:۰۰</small>'), 'Monday party row');
+  const tue = detail('2026-12-22');
+  assert(tue.includes('<span>شیفت پردیس</span><small>۱۴:۰۰ تا ۲۰:۰۰</small>'), 'Tuesday Pardis row');
+  assert(tue.includes('event-row"><span>مهمونی</span><small>۲۰:۰۰ تا ۲۴:۰۰</small>'), 'Tuesday party row');
+  const fri = detail('2026-12-25');
+  assert(fri.includes('<span>شیفت دی</span><small>۰۸:۰۰ تا ۱۴:۰۰</small>'), 'Friday Di row');
+  assert(fri.includes('event-row"><span>اصفهان</span><small>۱۴:۰۰ تا ۲۴:۰۰</small>'), 'Friday Isfahan row');
+  assert(!fri.includes('پارسیان'), 'no pattern Parsian on that Friday');
 });
 
 // ------------------------------------------------------------------- report

@@ -549,14 +549,18 @@
       {day:6,start:20*60,end:32*60,name:'پارسیان'}   // Friday 20:00 -> Saturday 08:00
     ];
     // --- Exact day plan: Aban 30 – Dey 4 1405 (2026-11-21 .. 2026-12-25), from the
-    // user's Word table «بازه زمانی» (Azar 1405). Minutes from midnight; end > 1440
-    // spills into the next day. User-confirmed conventions: Sina nights 20:00-02:00
-    // (also the one-off Monday night of Dey 23/2026-12-14), Parsian nights 20:00-08:00,
-    // Di nights end at 24:00. Grid tails at 06:00-08:00 are the previous night shift
-    // itself; the two orphan tails (Saturdays of Azar 14 and 28) are stored verbatim.
-    // ev = display-only events, rest = display-only rest; neither suppresses reminders.
+    // user's Word tables «بازه زمانی»: Azar 1405, with its last week (Azar 28 – Dey 4)
+    // re-transcribed from the Dey 1405 table on 2026-12-16. Minutes from midnight;
+    // end > 1440 spills into the next day. User-confirmed conventions: Sina nights
+    // 20:00-02:00 (also the one-off Monday night of Azar 23/2026-12-14), Parsian
+    // nights 20:00-08:00, Di nights end at 24:00. Grid tails at 06:00-08:00 are the
+    // previous night shift itself; the two orphan tails (Saturdays of Azar 14 and 28)
+    // are stored verbatim.
+    // ev = display-only events (sessions, installment, مهمونی, اصفهان), rest =
+    // display-only rest; neither suppresses reminders — only sh does.
     // Dates inside the range but absent here are explicitly shift-free; outside the
-    // range the weekly reminderShiftRules apply again.
+    // range the weekly reminderShiftRules apply again. The rest of the Dey 1405 table
+    // (Dey 5 – Bahman 2) is not entered yet: the user asked for next week only.
     const exactPlanRange={start:'2026-11-21',end:'2026-12-25'};
     const minStr=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
     const minToFa=m=>toFa(minStr(m));
@@ -590,9 +594,11 @@
       '2026-12-18':{sh:[[480,840,'دی']]},
       '2026-12-19':{sh:[[0,480,'پارسیان'],[1200,1560,'سینا']],rest:[[480,840]]},
       '2026-12-20':{sh:[[840,1200,'پارسیان']]},
-      '2026-12-22':{sh:[[840,1200,'پردیس']]},
+      '2026-12-21':{ev:[[1080,1320,'مهمونی']]},
+      '2026-12-22':{ev:[[1200,1440,'مهمونی']],sh:[[840,1200,'پردیس']]},
       '2026-12-23':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-12-24':{sh:[[480,840,'سینا']]}
+      '2026-12-24':{sh:[[480,840,'سینا']]},
+      '2026-12-25':{ev:[[840,1440,'اصفهان']],sh:[[480,840,'دی']]}
     };
     const inExactRange=iso=>iso>=exactPlanRange.start&&iso<=exactPlanRange.end;
     const reminderNowFmt=new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
