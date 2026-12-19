@@ -2,24 +2,21 @@
 
 ## Local reproducible suite (current)
 
-**Release:** next week (Azar 28 – Dey 4) re-entered from the Dey 1405 table  
+**Release:** all work shifts and Wednesday session blocks removed (Azar, Dey, future months, and weekly pattern)  
 **Runner:** Node.js 24 (vm sandbox, no browser, no downloads)  
 **Command:** `node tests/run-tests.mjs` (or double-click `run_tests.bat`)  
 **Timezone:** logic exercised at fixed Asia/Tehran instants via a controllable clock  
-**Result:** 37 / 37 PASS — verified on the user's Windows machine (2026-12-16)
+**Result:** 25 / 25 PASS — verified on the user's Windows machine (2026-12-19)
 
 | Test | Result |
 |---|---|
 | Inline script passes `node --check` | PASS |
 | Initial state: 16 tasks across the four zones, reminders on | PASS |
 | `civilMinute` / `dayIxFromIso` arithmetic sanity | PASS |
-| All seven shift rules exist with exact intervals | PASS |
-| Saturday Sina and Sunday Parsian shifts cross midnight | PASS |
-| Shift boundaries are end-exclusive (Thursday Sina) | PASS |
-| Free interval: Monday daytime | PASS |
+| All work shifts are removed across every weekday and future months | PASS |
+| Reminders fire in previously shift-blocked windows without suppression | PASS |
 | Reminder fires in a free slot and is recorded | PASS |
 | Same occurrence is not duplicated | PASS |
-| Reminder suppressed when the activity crosses a shift | PASS |
 | No reminder for a task already done today | PASS |
 | Global pause blocks all reminders without touching settings | PASS |
 | System notification fires alongside the in-page card | PASS |
@@ -35,22 +32,9 @@
 | Manifest icons exist on disk as real PNGs with matching dimensions | PASS |
 | `index.html` links the manifest and registers the SW behind a protocol guard | PASS |
 | `sw.js` passes `node --check` | PASS |
-| SW install precaches the shell; activate cleans old cache versions | PASS |
-| exactPlan covers exactly 2026-11-21 through 2026-12-25 | PASS |
-| Sina nights run to 02:00, including the new Monday night of Azar 23 | PASS |
-| Engine uses exact data where it differs from the weekly pattern | PASS |
-| Night shifts spill into the next morning (Sunday night → Monday tail) | PASS |
-| Calendar display reflects the exact plan | PASS |
-| Reverts to the weekly pattern after Dey 4 | PASS |
-| Reminder suppressed by the new Monday-night shift, fires in exact free slots | PASS |
-| Rest and events never suppress; sessions and the installment exist in day data | PASS |
-| Next week matches the Dey 1405 table: changed days and unchanged days | PASS |
-| Engine follows the Dey-table week: Di suppresses, events do not | PASS |
-| Day detail lists the new events and the Friday Di shift | PASS |
-
-Mutation check (2026-12-16): with `index.html` temporarily returned to the previous
-schedule, the three new tests and the range-coverage test fail (33/37); with the new
-schedule all 37 pass.
+| SW install precaches the shell; activate cleans old cache versions (`v4`) | PASS |
+| `exactPlan` has zero shifts and zero sessions while keeping remaining events and rest blocks | PASS |
+| Calendar, day detail and weekly panel render zero shifts while keeping events | PASS |
 
 Method: the inline `<script>` is extracted from `index.html`, syntax-checked with
 `node --check`, then executed inside a Node `vm` context with minimal DOM,
@@ -84,6 +68,7 @@ manual checks below.
 
 ## Prior runs (history)
 
+- 2026-12-16 Dey week-1 update session: 37/37 PASS (same runner, Dey-table tests included).
 - 2026-11-21 exact Azar plan session: 34/34 PASS (same runner, day-plan tests included).
 - 2026-11-20 Stage B session: 21/21 PASS (same runner, notification paths included).
 - 2026-11-20 infrastructure session: 14/14 PASS (same runner, pre-Stage-B product code).

@@ -364,10 +364,10 @@
     </section>
     <section class="panel" id="weeklyPanel" hidden>
       <div class="calendar-wrap">
-        <div class="section-title" style="margin-top:0"><h2>الگوی ثابت هفته</h2><span class="hint">تکرار در چهار هفته</span></div>
+        <div class="section-title" style="margin-top:0"><h2>برنامه هفته</h2><span class="hint">ظرفیت پایه مطالعه</span></div>
         <div class="weekly-table-wrap"><table class="weekly-table"><thead><tr><th>روز</th><th>شیفت‌ها</th><th>ظرفیت مطالعه</th></tr></thead><tbody id="weeklyRows"></tbody></table></div>
-        <p class="small-note">این جدول الگوی معمول هفته است؛ برنامهٔ دقیق ۳۰ آبان تا ۴ دی ۱۴۰۵ در تقویم اعمال شده و بعد از آن دوباره همین الگو ملاک است.</p>
-        <p class="small-note">دوشنبه پس از شیفت شب، روز بازیابی است. ظرفیت اختیاری دوشنبه و افزایش پنج‌شنبه در هدف پایه هفتگی محاسبه نشده است.</p>
+        <p class="small-note">تمام شیفت‌های کاری (برنامهٔ دی و ماه‌های بعد و الگوی ثابت هفته) حذف شده‌اند؛ با ثبت برنامهٔ کاری تازه، این بخش به‌روز می‌شود.</p>
+        <p class="small-note">ظرفیت اختیاری دوشنبه و افزایش پنج‌شنبه در هدف پایه هفتگی محاسبه نشده است.</p>
       </div>
     </section>
   </main>
@@ -392,7 +392,7 @@
           <label><input type="checkbox" value="5" name="reminderDay"> پنج‌شنبه</label>
           <label><input type="checkbox" value="6" name="reminderDay"> جمعه</label>
         </div>
-        <p class="reminder-help">این نسخه فقط وقتی داشبورد باز است یادآوری می‌کند. اگر ساعت شروع یا مدت فعالیت با شیفت کاری تداخل داشته باشد، یادآوری آن نوبت حذف می‌شود.</p>
+        <p class="reminder-help">این نسخه فقط وقتی داشبورد باز است یادآوری می‌کند. در حال حاضر شیفت کاری فعالی ثبت نشده است؛ اگر بعداً شیفت جدیدی ثبت شود، یادآوری‌های هم‌پوشان با آن حذف می‌شوند.</p>
       </div>
     </section>
     <div class="form-actions"><button class="save" id="taskSave">ذخیره</button><button class="close" id="taskCancel">انصراف</button></div><button class="manager-remove" id="taskDelete">حذف این کار</button></dialog>
@@ -539,66 +539,30 @@
     $('#taskDelete').onclick=()=>{if(!editingTaskId)return;const target=task(editingTaskId);if(target.zone==='day'&&state.tasks.filter(t=>t.zone==='day').length===1){flash('دست‌کم یک کار در بخش روز لازم است.');return;}if(confirm('این کار حذف شود؟')){state.tasks=state.tasks.filter(t=>t.id!==editingTaskId);delete state.done[editingTaskId];if(state.focus===editingTaskId)state.focus=state.tasks.find(t=>t.zone==='day')?.id;save();$('#taskEditor').close();renderManager();render();flash('کار حذف شد.');}};
     // --- Stage A: in-dashboard scheduled reminders (requires this page to remain open) ---
     const TZ='Asia/Tehran';
-    const reminderShiftRules=[
-      {day:0,start:20*60,end:26*60,name:'سینا'},       // Saturday 20:00 -> Sunday 02:00
-      {day:1,start:20*60,end:32*60,name:'پارسیان'},   // Sunday 20:00 -> Monday 08:00
-      {day:3,start:14*60,end:20*60,name:'پردیس'},    // Tuesday 14:00 -> 20:00
-      {day:4,start:20*60,end:24*60,name:'دی'},       // Wednesday 20:00 -> Thursday 00:00
-      {day:5,start:8*60,end:14*60,name:'سینا'},      // Thursday 08:00 -> 14:00
-      {day:6,start:8*60,end:14*60,name:'پارسیان'},   // Friday 08:00 -> 14:00
-      {day:6,start:20*60,end:32*60,name:'پارسیان'}   // Friday 20:00 -> Saturday 08:00
-    ];
+    // All work shifts were removed on 2026-12-19 (Azar 28) because the user's work
+    // schedule changed. Keep the shift-conflict engine ready for a future schedule.
+    const reminderShiftRules=[];
     // --- Exact day plan: Aban 30 – Dey 4 1405 (2026-11-21 .. 2026-12-25), from the
-    // user's Word tables «بازه زمانی»: Azar 1405, with its last week (Azar 28 – Dey 4)
-    // re-transcribed from the Dey 1405 table on 2026-12-16. Minutes from midnight;
-    // end > 1440 spills into the next day. User-confirmed conventions: Sina nights
-    // 20:00-02:00 (also the one-off Monday night of Azar 23/2026-12-14), Parsian
-    // nights 20:00-08:00, Di nights end at 24:00. Grid tails at 06:00-08:00 are the
-    // previous night shift itself; the two orphan tails (Saturdays of Azar 14 and 28)
-    // are stored verbatim.
-    // ev = display-only events (sessions, installment, مهمونی, اصفهان), rest =
-    // display-only rest; neither suppresses reminders — only sh does.
-    // Dates inside the range but absent here are explicitly shift-free; outside the
-    // range the weekly reminderShiftRules apply again. The rest of the Dey 1405 table
-    // (Dey 5 – Bahman 2) is not entered yet: the user asked for next week only.
+    // user's Word tables «بازه زمانی». All work shifts (sh) and Wednesday session
+    // blocks were removed on 2026-12-19; only the remaining display-only events
+    // (ev: installment, مهمونی, اصفهان) and rest blocks stay.
+    // Neither suppresses reminders.
     const exactPlanRange={start:'2026-11-21',end:'2026-12-25'};
     const minStr=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
     const minToFa=m=>toFa(minStr(m));
     const exactPlan={
-      '2026-11-21':{sh:[[1200,1560,'سینا']]},
-      '2026-11-22':{sh:[[1200,1920,'پارسیان']]},
       '2026-11-23':{rest:[[480,840]]},
-      '2026-11-24':{sh:[[840,1200,'پردیس'],[1200,1440,'دی']]},
-      '2026-11-25':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-11-26':{sh:[[480,840,'سینا'],[1200,1920,'پارسیان']]},
-      '2026-11-27':{rest:[[480,840]],sh:[[1200,1920,'پارسیان']]},
-      '2026-11-28':{rest:[[480,840]],sh:[[1200,1560,'سینا']]},
-      '2026-11-29':{sh:[[840,1200,'پارسیان']]},
-      '2026-12-01':{sh:[[840,1200,'پردیس']]},
-      '2026-12-02':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-12-03':{sh:[[480,840,'سینا']]},
-      '2026-12-04':{sh:[[480,840,'دی']]},
-      '2026-12-05':{sh:[[0,480,'پارسیان'],[1200,1560,'سینا']],rest:[[480,840]]},
-      '2026-12-06':{rest:[[0,480]],sh:[[1200,1920,'پارسیان']]},
+      '2026-11-27':{rest:[[480,840]]},
+      '2026-11-28':{rest:[[480,840]]},
+      '2026-12-05':{rest:[[480,840]]},
+      '2026-12-06':{rest:[[0,480]]},
       '2026-12-07':{rest:[[480,840]]},
-      '2026-12-08':{sh:[[840,1200,'پردیس']]},
-      '2026-12-09':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-12-10':{sh:[[480,840,'سینا']]},
-      '2026-12-11':{sh:[[480,840,'پارسیان'],[1200,1920,'پارسیان']]},
-      '2026-12-12':{rest:[[480,840]],sh:[[1200,1560,'سینا']]},
-      '2026-12-13':{sh:[[840,1200,'پارسیان']]},
-      '2026-12-14':{sh:[[1200,1560,'سینا']]},
-      '2026-12-15':{sh:[[840,1200,'پردیس']]},
-      '2026-12-16':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-12-17':{ev:[[960,1080,'پرداخت اقساط']],sh:[[480,840,'سینا']]},
-      '2026-12-18':{sh:[[480,840,'دی']]},
-      '2026-12-19':{sh:[[0,480,'پارسیان'],[1200,1560,'سینا']],rest:[[480,840]]},
-      '2026-12-20':{sh:[[840,1200,'پارسیان']]},
+      '2026-12-12':{rest:[[480,840]]},
+      '2026-12-17':{ev:[[960,1080,'پرداخت اقساط']]},
+      '2026-12-19':{rest:[[480,840]]},
       '2026-12-21':{ev:[[1080,1320,'مهمونی']]},
-      '2026-12-22':{ev:[[1200,1440,'مهمونی']],sh:[[840,1200,'پردیس']]},
-      '2026-12-23':{ev:[[600,720,'امادگی جلسه'],[840,960,'جلسه']],sh:[[1200,1440,'دی']]},
-      '2026-12-24':{sh:[[480,840,'سینا']]},
-      '2026-12-25':{ev:[[840,1440,'اصفهان']],sh:[[480,840,'دی']]}
+      '2026-12-22':{ev:[[1200,1440,'مهمونی']]},
+      '2026-12-25':{ev:[[840,1440,'اصفهان']]}
     };
     const inExactRange=iso=>iso>=exactPlanRange.start&&iso<=exactPlanRange.end;
     const reminderNowFmt=new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn',{timeZone:TZ,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -678,19 +642,11 @@
     setInterval(()=>{ if(!state.running) return; if(state.remaining>1){state.remaining--;save();$('#timer').textContent=format(state.remaining);} else {state.remaining=0;state.running=false;state.done[state.focus]=true;save();render();notifyDone();} },1000);
     function updateClock(){ const previousDay=state.day; resetDay(); if(previousDay && previousDay!==state.day) render(); const now=new Date(); const opts={timeZone:'Asia/Tehran'}; $('#date').textContent=now.toLocaleDateString('fa-IR-u-ca-persian',{...opts,weekday:'long',day:'numeric',month:'long'}); $('#clock').textContent=now.toLocaleTimeString('fa-IR',{...opts,hour:'2-digit',minute:'2-digit'}); }
 
-    // --- Integrated Jalali calendar, rotating shift pattern and study-capacity log ---
+    // --- Integrated Jalali calendar and study-capacity log ---
     const weekdayNames=['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنج‌شنبه','جمعه'];
     const studyTargets=[2.5,1,0,3,3,2,0];
     const studyTargetNotes=['۲.۵ ساعت','۱ ساعت','صفر؛ ۰.۵ اختیاری','۳ ساعت','۳ ساعت','۲ ساعت؛ تا ۳ اختیاری','صفر ساعت'];
-    const weeklyShiftText=[
-      [{name:'پایان شیفت پارسیان',time:'۰۰:۰۰-۰۸:۰۰'},{name:'شیفت سینا',time:'۲۰:۰۰-۰۲:۰۰'}],
-      [{name:'شیفت پارسیان',time:'۲۰:۰۰-۰۸:۰۰ دوشنبه'}],
-      [{name:'پایان شیفت پارسیان',time:'تا ۰۸:۰۰'}],
-      [{name:'شیفت پردیس',time:'۱۴:۰۰-۲۰:۰۰'}],
-      [{name:'شیفت دی',time:'۲۰:۰۰-۰۰:۰۰'}],
-      [{name:'شیفت سینا',time:'۰۸:۰۰-۱۴:۰۰'}],
-      [{name:'شیفت پارسیان',time:'۰۸:۰۰-۱۴:۰۰'},{name:'شیفت پارسیان',time:'۲۰:۰۰-۰۸:۰۰ شنبه'}]
-    ];
+    const weeklyShiftText=[[],[],[],[],[],[],[]];
     const tehranGregorianFmt=new Intl.DateTimeFormat('en-US-u-ca-gregory-nu-latn',{timeZone:TZ,year:'numeric',month:'numeric',day:'numeric'});
     const jalaliPartsFmt=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{timeZone:TZ,year:'numeric',month:'numeric',day:'numeric'});
     const jalaliLabelFmt=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{timeZone:TZ,year:'numeric',month:'long'});
@@ -721,16 +677,11 @@
         return rows;
       }
       const ix=weekdayIndex(date);
-      const map=[
-        [{name:'پایان شیفت پارسیان',time:'۰۰:۰۰ تا ۰۸:۰۰'},{name:'شیفت سینا',time:'۲۰:۰۰ تا ۰۲:۰۰ بامداد'}],
-        [{name:'شیفت پارسیان',time:'۲۰:۰۰ تا ۰۸:۰۰ دوشنبه'}],
-        [{name:'پایان شیفت پارسیان',time:'تا ۰۸:۰۰'}],
-        [{name:'شیفت پردیس',time:'۱۴:۰۰ تا ۲۰:۰۰'}],
-        [{name:'شیفت دی',time:'۲۰:۰۰ تا ۰۰:۰۰'}],
-        [{name:'شیفت سینا',time:'۰۸:۰۰ تا ۱۴:۰۰'}],
-        [{name:'شیفت پارسیان',time:'۰۸:۰۰ تا ۱۴:۰۰'},{name:'شیفت پارسیان',time:'۲۰:۰۰ تا ۰۸:۰۰ شنبه'}]
-      ];
-      return map[ix];
+      return reminderShiftRules.filter(r=>r.day===ix).map(r=>(
+        r.end>1440
+          ? {name:'شیفت '+r.name,time:minToFa(r.start)+' تا '+minToFa(r.end-1440)+' بامداد'}
+          : {name:'شیفت '+r.name,time:minToFa(r.start)+' تا '+minToFa(r.end)}
+      ));
     }
     function dayIxFromIso(iso){return weekdayIndex(dateFromIso(iso));}
     function fmtNumber(n){return Number(n).toLocaleString('fa-IR',{maximumFractionDigits:2});}
@@ -760,7 +711,7 @@
       const date=dateFromIso(iso),ix=dayIxFromIso(iso), shifts=shiftsFor(date), actual=Number(state.studyLogs[iso]||0);
       const target=studyTargets[ix], note=studyTargetNotes[ix];
       const targetText=target===0?'بدون هدف پایه':fmtNumber(target)+' ساعت';
-      const shiftHtml=shifts.length?shifts.map(s=>`<div class="shift-row"><span>${safe(s.name)}</span><small>${safe(s.time)}</small></div>`).join(''):'<div class="shift-row"><span>شیفت ثابتی ثبت نشده</span></div>';
+      const shiftHtml=shifts.length?shifts.map(s=>`<div class="shift-row"><span>${safe(s.name)}</span><small>${safe(s.time)}</small></div>`).join(''):'<div class="shift-row"><span>شیفتی ثبت نشده</span></div>';
       const planEntry=exactPlan[iso];
       const extraHtml=planEntry?[
         (planEntry.ev||[]).map(([s,e,name])=>`<div class="shift-row event-row"><span>${safe(name)}</span><small>${safe(minToFa(s)+' تا '+minToFa(e))}</small></div>`).join(''),
@@ -770,7 +721,7 @@
       $('#saveStudyLog').onclick=()=>{const v=Number($('#studyLogInput').value);if(!Number.isFinite(v)||v<0||v>24){flash('ساعت مطالعه باید بین صفر تا ۲۴ باشد.');return;}state.studyLogs[iso]=v;save();renderCalendar();flash('ساعت مطالعه ذخیره شد.');};
       $('#clearStudyLog').onclick=()=>{delete state.studyLogs[iso];save();renderCalendar();flash('ثبت این روز پاک شد.');};
     }
-    function renderWeekly(){const rows=$('#weeklyRows');rows.innerHTML='';weekdayNames.forEach((day,i)=>{const tr=document.createElement('tr');const shifts=weeklyShiftText[i].map(s=>`<div class=\"week-shift-item\"><b>${safe(s.name)}</b><small dir=\"ltr\">${safe(s.time)}</small></div>`).join('');tr.innerHTML=`<td>${day}</td><td class=\"shift-cell\">${shifts}</td><td>${studyTargetNotes[i]}</td>`;rows.append(tr);});}
+    function renderWeekly(){const rows=$('#weeklyRows');rows.innerHTML='';weekdayNames.forEach((day,i)=>{const tr=document.createElement('tr');const shifts=weeklyShiftText[i].length?weeklyShiftText[i].map(s=>`<div class=\"week-shift-item\"><b>${safe(s.name)}</b><small dir=\"ltr\">${safe(s.time)}</small></div>`).join(''):'<span class=\"hint\">شیفتی ثبت نشده</span>';tr.innerHTML=`<td>${day}</td><td class=\"shift-cell\">${shifts}</td><td>${studyTargetNotes[i]}</td>`;rows.append(tr);});}
     function setView(view){state.activeView=view;save();document.querySelectorAll('.view-btn').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#routinePanel').hidden=view!=='today';$('#calendarPanel').hidden=view!=='calendar';$('#weeklyPanel').hidden=view!=='weekly';if(view==='calendar')renderCalendar();if(view==='weekly')renderWeekly();}
     document.querySelectorAll('.view-btn').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.view)));
     $('#prevMonth').onclick=()=>{state.calendarStart=isoDate(nextMonthStart(dateFromIso(state.calendarStart),-1));state.selectedISO=state.calendarStart;save();renderCalendar();};

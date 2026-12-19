@@ -179,7 +179,10 @@ const bridge = `
   set state(v) { state = v; },
   save, checkScheduledReminders, shiftIntervalsAround, overlapsShift, insideShift,
   civilMinute, reminderKey, dayIxFromIso, isoDate, dateFromIso,
-  get exactPlan() { return exactPlan; }, shiftsFor, inExactRange, renderDayDetail,
+  get reminderShiftRules() { return reminderShiftRules; },
+  get weeklyShiftText() { return weeklyShiftText; },
+  get exactPlan() { return exactPlan; },
+  shiftsFor, inExactRange, renderDayDetail, renderCalendar, renderWeekly,
 };`;
 try {
   vm.runInContext(appCode + bridge, sandbox, { filename: 'index.html-inline' });
@@ -220,10 +223,6 @@ function configureStudyReminder({ time, days, lead }) {
   study.reminder = { enabled: true, time, days, leadMinutes: lead };
 }
 
-function intervalListHas(list, start, end) {
-  return list.some(s => s.start === start && s.end === end);
-}
-
 // Week Saturday..Friday = 2026-11-14 .. 2026-11-20.
 const SAT = '2026-11-14', SUN = '2026-11-15', MON = '2026-11-16';
 const TUE = '2026-11-17', WED = '2026-11-18', THU = '2026-11-19', FRI = '2026-11-20';
@@ -252,51 +251,56 @@ test('civilMinute is plain UTC minutes of the civil frame', () => {
   assert(app.dayIxFromIso(FRI) === 6, 'Friday should map to index 6');
 });
 
-test('all seven shift rules exist with exact intervals', () => {
-  const cases = [
-    [SAT, 20 * 60, 26 * 60],  // Sina, crosses midnight
-    [SUN, 20 * 60, 32 * 60],  // Parsian overnight to Monday 08:00
-    [TUE, 14 * 60, 20 * 60],  // Pardis
-    [WED, 20 * 60, 24 * 60],  // Di
-    [THU, 8 * 60, 14 * 60],   // Sina day
-    [FRI, 8 * 60, 14 * 60],   // Parsian day
-    [FRI, 20 * 60, 32 * 60],  // Parsian overnight to Saturday 08:00
+test('all work shifts are removed across every weekday and future months', () => {
+  assert(app.reminderShiftRules.length === 0, 'reminderShiftRules must be empty');
+  assert(app.weeklyShiftText.length === 7 && app.weeklyShiftText.every(list => list.length === 0),
+    'weeklyShiftText must hold no shifts');
+  // Sample every day of a full week before Azar, inside exactPlanRange, and in 2027:
+  const sampleDays = [
+    SAT, SUN, MON, TUE, WED, THU, FRI,
+    '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27',
+    '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25',
+    '2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10',
   ];
-  for (const [iso, startOff, endOff] of cases) {
+  for (const iso of sampleDays) {
+    assert(app.shiftIntervalsAround(iso).length === 0, `expected zero shift intervals around ${iso}`);
+    assert(app.shiftsFor(app.dateFromIso(iso)).length === 0, `expected zero shift rows on ${iso}`);
     const base = app.civilMinute(iso, 0, 0);
-    const list = app.shiftIntervalsAround(iso);
-    assert(intervalListHas(list, base + startOff, base + endOff),
-      `shift ${iso} +${startOff}..${endOff} not found`);
+    for (const hr of [0, 7, 10, 14, 17, 21, 23]) {
+      assert(app.insideShift(base + hr * 60) === false, `insideShift must be false at ${iso} ${hr}:00`);
+      assert(app.overlapsShift(base + hr * 60, base + hr * 60 + 60) === false,
+        `overlapsShift must be false at ${iso} ${hr}:00-${hr + 1}:00`);
+    }
   }
 });
 
-test('Saturday Sina and Sunday Parsian shifts cross midnight', () => {
-  const satBase = app.civilMinute(SAT, 0, 0);
-  assert(app.insideShift(satBase + 25 * 60) === true, 'Sunday 01:00 must be inside Sina shift');
-  const sunBase = app.civilMinute(SUN, 0, 0);
-  const monBase = app.civilMinute(MON, 0, 0);
-  assert(app.insideShift(monBase + 7 * 60) === true, 'Monday 07:00 must be inside Parsian overnight');
-  assert(app.insideShift(monBase + 8 * 60) === false, 'Monday 08:00 must be outside (end exclusive)');
-});
-
-test('shift boundaries are end-exclusive (Thursday Sina)', () => {
-  const thuBase = app.civilMinute(THU, 0, 0);
-  // Activity 14:00-15:00 starts exactly at shift end -> free:
-  assert(app.overlapsShift(thuBase + 14 * 60, thuBase + 15 * 60) === false,
-    'activity starting at shift end should be free');
-  // Activity 07:00-08:00 ends exactly at shift start -> free:
-  assert(app.overlapsShift(thuBase + 7 * 60, thuBase + 8 * 60) === false,
-    'activity ending at shift start should be free');
-  // Activity 07:00-08:30 overlaps by half an hour -> conflict:
-  assert(app.overlapsShift(thuBase + 7 * 60, thuBase + 8 * 60 + 30) === true,
-    'overlapping activity should conflict');
-});
-
-test('free interval: Monday daytime', () => {
-  const monBase = app.civilMinute(MON, 0, 0);
-  assert(app.overlapsShift(monBase + 10 * 60, monBase + 12 * 60) === false,
-    'Monday 10:00-12:00 must be free');
-  assert(app.insideShift(monBase + 10 * 60) === false, 'Monday 10:00 must not be inside a shift');
+test('reminders fire in previously shift-blocked windows without suppression', () => {
+  const fire = (iso, time, dayIx, utc) => {
+    resetScenario();
+    stackEl().children.length = 0;
+    configureStudyReminder({ time, days: [dayIx], lead: 10 });
+    setNow(...utc);
+    app.checkScheduledReminders();
+    return { count: cardCount(), key: app.reminderKey('study', iso, time, 10) };
+  };
+  // Former Tuesday 13:30-14:30 crossing old Pardis 14:00 shift:
+  let r = fire(TUE, '13:30', 3, [2026, 10, 17, 9, 51]); // 13:21 Tehran = 1 min after 13:20 fireAt
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Tuesday 13:30 must no longer be suppressed');
+  // Former Thursday 10:00 inside old Sina morning shift:
+  r = fire(THU, '10:00', 5, [2026, 10, 19, 6, 21]); // 09:51 Tehran
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Thursday 10:00 must fire');
+  // Former Saturday 21:00 inside old Sina night shift (Azar 28):
+  r = fire('2026-12-19', '21:00', 0, [2026, 11, 19, 17, 21]); // 20:51 Tehran
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Saturday 21:00 must fire');
+  // Former Tuesday Dey 1 17:00 inside old Pardis shift:
+  r = fire('2026-12-22', '17:00', 3, [2026, 11, 22, 13, 21]); // 16:51 Tehran
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Dey 1 17:00 must fire');
+  // Former Friday Dey 4 10:00 inside old Di morning shift:
+  r = fire('2026-12-25', '10:00', 6, [2026, 11, 25, 6, 21]); // 09:51 Tehran
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Dey 4 10:00 must fire');
+  // Former future Friday 2027-01-08 10:00 inside old weekly Parsian shift:
+  r = fire('2027-01-08', '10:00', 6, [2027, 0, 8, 6, 21]); // 09:51 Tehran
+  assert(r.count === 1 && Boolean(app.state.reminderSent[r.key]), 'Future Friday 10:00 must fire');
 });
 
 test('reminder fires in a free slot and is recorded', () => {
@@ -314,17 +318,6 @@ test('reminder fires in a free slot and is recorded', () => {
 test('same occurrence is not duplicated', () => {
   app.checkScheduledReminders();
   assert(cardCount() === 1, `duplicate card appeared (count ${cardCount()})`);
-});
-
-test('reminder suppressed when the activity crosses a shift', () => {
-  resetScenario();
-  // Tuesday 13:30 + 60 min task crosses the 14:00 Pardis start:
-  configureStudyReminder({ time: '13:30', days: [3], lead: 10 });
-  setNow(2026, 10, 17, 9, 51);  // 13:21 Tehran
-  app.checkScheduledReminders();
-  assert(cardCount() === 0, 'shift-crossing reminder must be suppressed');
-  const key = app.reminderKey('study', TUE, '13:30', 10);
-  assert(!app.state.reminderSent[key], 'suppressed occurrence must not be recorded');
 });
 
 test('no reminder for a task already done today', () => {
@@ -515,7 +508,7 @@ test('sw.js passes node --check', () => {
 test('sw install precaches the shell; activate cleans old cache versions', async () => {
   const swCode = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
   const cacheName = (swCode.match(/const CACHE = '([^']+)';/) || [])[1];
-  assert(cacheName === 'toloe-aram-pwa-v3', `cache should be bumped to v3, got ${cacheName}`);
+  assert(cacheName === 'toloe-aram-pwa-v4', `cache should be bumped to v4, got ${cacheName}`);
   const added = [];
   const deleted = [];
   let claimed = false;
@@ -564,155 +557,74 @@ test('sw install precaches the shell; activate cleans old cache versions', async
   assert(claimed === true, 'activate should claim clients');
 });
 
-// ------------------------------------------------ Exact Azar 1405 day plan
+// ------------------------------------------ Exact plan (non-shift events) & shift-free UI
 
-test('exactPlan covers exactly 2026-11-21 through 2026-12-25', () => {
+test('exactPlan has zero shifts and zero sessions while keeping remaining events and rest blocks', () => {
   const keys = Object.keys(app.exactPlan).sort();
-  assert(keys.length === 34, `expected 34 dated entries, got ${keys.length}`);
-  assert(keys[0] === '2026-11-21' && keys[keys.length - 1] === '2026-12-25', 'boundary keys');
-  for (const k of keys) assert(k >= '2026-11-21' && k <= '2026-12-25', 'date out of range: ' + k);
-  // One day is intentionally shift- and event-free, yet still inside the exact range
-  // (so the weekly pattern must NOT apply to it):
-  const free = '2026-11-30';
-  assert(!app.exactPlan[free], `${free} should have no entry`);
-  assert(app.inExactRange(free), `${free} must still count as exact-range`);
-  assert(app.shiftsFor(app.dateFromIso(free)).length === 0, `${free} must display no shifts`);
-  // Monday Azar 30 carries a display-only event and so has an entry, but no shift:
-  assert(app.exactPlan['2026-12-21'].sh === undefined, '2026-12-21 must stay shift-free');
-  assert(app.shiftsFor(app.dateFromIso('2026-12-21')).length === 0, '2026-12-21 must display no shifts');
-});
-
-test('Sina nights run to 02:00, including the new Monday night of Azar 23', () => {
-  assert(app.exactPlan['2026-11-21'].sh.some(([s, e, n]) => s === 1200 && e === 1560 && n === 'سینا'),
-    'Saturday night Sina 20:00-02:00');
-  assert(app.exactPlan['2026-12-14'].sh.some(([s, e, n]) => s === 1200 && e === 1560 && n === 'سینا'),
-    'one-off Monday night Sina');
-  assert(app.exactPlan['2026-11-22'].sh.some(([s, e, n]) => s === 1200 && e === 1920 && n === 'پارسیان'),
-    'Parsian nights run to 08:00 next day');
-  assert(app.exactPlan['2026-12-02'].sh.some(([s, e, n]) => s === 1200 && e === 1440 && n === 'دی'),
-    'Di nights end at midnight');
-});
-
-test('engine uses exact data where it differs from the weekly pattern', () => {
-  // Monday 2026-12-14 (Azar 23): exact Sina night, pattern says Mondays are free:
-  const monBase = app.civilMinute('2026-12-14', 0, 0);
-  assert(app.insideShift(monBase + 21 * 60) === true, '21:00 on Mon Dec 14 is inside exact Sina night');
-  const patMonBase = app.civilMinute('2027-01-11', 0, 0);
-  assert(app.insideShift(patMonBase + 21 * 60) === false, 'pattern Mondays stay free');
-  // Friday 2026-12-04 (Dey 13): Di morning instead of the pattern Parsian:
-  const friBase = app.civilMinute('2026-12-04', 0, 0);
-  assert(app.overlapsShift(friBase + 10 * 60, friBase + 12 * 60) === true, 'Di 08:00-14:00 that Friday');
-  assert(!app.shiftIntervalsAround('2026-12-04').some(iv => iv.name === 'پارسیان' && iv.start === friBase + 8 * 60),
-    'no Parsian morning on that Friday');
-  assert(app.overlapsShift(friBase + 15 * 60, friBase + 16 * 60) === false, 'that Friday afternoon is free');
-});
-
-test('night shifts spill into the next morning (Sunday night -> Monday tail)', () => {
-  const monBase = app.civilMinute('2026-11-23', 0, 0);  // Azar 2
-  const list = app.shiftIntervalsAround('2026-11-23');
-  assert(list.some(iv => iv.name === 'پارسیان' && iv.start < monBase && iv.end === monBase + 8 * 60),
-    'Sunday-night Parsian must cover Monday 00:00-08:00');
-});
-
-test('calendar display reflects the exact plan', () => {
-  const monRows = app.shiftsFor(app.dateFromIso('2026-12-14'));
-  assert(monRows.some(r => r.name === 'شیفت سینا' && r.time.includes('۲۰:۰۰')), 'Sina night row on Dec 14');
-  const azar2Rows = app.shiftsFor(app.dateFromIso('2026-11-23'));
-  assert(azar2Rows.some(r => r.name === 'پایان شیفت پارسیان'), 'tail row on Azar 2');
-  assert(app.shiftsFor(app.dateFromIso('2027-01-08')).length > 0, 'pattern Fridays keep their rows');
-});
-
-test('reverts to the weekly pattern after Dey 4', () => {
-  const friBase = app.civilMinute('2027-01-08', 0, 0);
-  assert(app.overlapsShift(friBase + 9 * 60, friBase + 11 * 60) === true, 'pattern Parsian 08:00-14:00');
-});
-
-test('reminder suppressed by the new Monday-night shift, fires in exact free slots', () => {
-  resetScenario();
-  configureStudyReminder({ time: '21:00', days: [2], lead: 10 });  // Mondays
-  setNow(2026, 11, 14, 17, 21);  // Mon Dec 14, 20:51 Tehran
-  app.checkScheduledReminders();
-  assert(cardCount() === 0, 'exact Sina night must suppress (pattern alone would not)');
-  assert(!app.state.reminderSent[app.reminderKey('study', '2026-12-14', '21:00', 10)],
-    'suppressed occurrence must not be recorded');
-  resetScenario();
-  stackEl().children.length = 0;
-  configureStudyReminder({ time: '10:00', days: [2], lead: 10 });
-  setNow(2026, 11, 7, 6, 21);  // Mon Dec 7 (Azar 16, rest-only), 09:51 Tehran
-  app.checkScheduledReminders();
-  assert(cardCount() === 1, 'rest-only Monday must let the reminder fire');
-});
-
-test('rest and events never suppress; sessions and the installment exist in day data', () => {
-  assert(app.exactPlan['2026-11-23'].rest?.[0]?.[0] === 480, 'Azar 2 rest block present');
+  assert(keys.length === 12, `expected 12 non-shift dated entries, got ${keys.length}`);
+  assert(keys[0] === '2026-11-23' && keys[keys.length - 1] === '2026-12-25', 'boundary keys');
+  for (const k of keys) {
+    assert(k >= '2026-11-21' && k <= '2026-12-25', 'date out of range: ' + k);
+    assert(!app.exactPlan[k].sh || app.exactPlan[k].sh.length === 0, `unexpected shift entry on ${k}`);
+    assert(app.shiftsFor(app.dateFromIso(k)).length === 0, `shiftsFor must be empty on ${k}`);
+  }
+  const has = (iso, kind, s, e, n) => (app.exactPlan[iso]?.[kind] || []).some(([a, b, name]) => a === s && b === e && name === n);
+  assert(has('2026-11-23', 'rest', 480, 840), 'Azar 2 rest block present');
+  assert(has('2026-12-17', 'ev', 960, 1080, 'پرداخت اقساط'), 'installment event preserved');
+  assert(has('2026-12-21', 'ev', 1080, 1320, 'مهمونی'), 'Mon Azar 30 party preserved');
+  assert(has('2026-12-22', 'ev', 1200, 1440, 'مهمونی'), 'Tue Dey 1 party preserved');
+  assert(has('2026-12-25', 'ev', 840, 1440, 'اصفهان'), 'Fri Dey 4 Isfahan trip preserved');
+  // Wednesday session blocks must be completely gone:
+  for (const wed of ['2026-11-25', '2026-12-02', '2026-12-09', '2026-12-16', '2026-12-23']) {
+    assert(!app.exactPlan[wed], `Wednesday session entry ${wed} should be removed`);
+  }
+  assert(!html.includes('امادگی جلسه') && !html.includes('جلسه'), 'index.html must not contain session strings');
+  // Events and rest never suppress reminders:
   resetScenario();
   configureStudyReminder({ time: '09:00', days: [2], lead: 10 });
   setNow(2026, 10, 23, 5, 21);  // Mon Nov 23 (Azar 2), 08:51 Tehran
   app.checkScheduledReminders();
   assert(cardCount() === 1, 'rest is informational, not a shift');
-  const wed = app.exactPlan['2026-12-16'];
-  assert(wed.ev.some(([s, e, n]) => n === 'امادگی جلسه' && s === 600 && e === 720), 'prep block');
-  assert(wed.ev.some(([s, e, n]) => n === 'جلسه' && s === 840 && e === 960), 'session block');
-  const thu = app.exactPlan['2026-12-17'];
-  assert(thu.ev.some(([s, e, n]) => n === 'پرداخت اقساط' && s === 960 && e === 1080), 'installment event');
 });
 
-// --------------------------- Next week (Azar 28 – Dey 4) from the Dey 1405 table
-// Three days differ from the earlier transcription: Mon Azar 30 and Tue Dey 1 gain
-// a «مهمونی» event; Fri Dey 4 gains a Di morning shift and the «اصفهان» trip.
-
-test('next week matches the Dey 1405 table: changed days and unchanged days', () => {
-  const P = app.exactPlan;
-  const has = (iso, kind, s, e, n) => (P[iso]?.[kind] || []).some(([a, b, name]) => a === s && b === e && name === n);
-  // Changed days:
-  assert(has('2026-12-21', 'ev', 1080, 1320, 'مهمونی'), 'Mon Azar 30 party 18:00-22:00');
-  assert(has('2026-12-22', 'ev', 1200, 1440, 'مهمونی'), 'Tue Dey 1 party 20:00-24:00');
-  assert(has('2026-12-25', 'ev', 840, 1440, 'اصفهان'), 'Fri Dey 4 Isfahan 14:00-24:00');
-  assert(has('2026-12-25', 'sh', 480, 840, 'دی'), 'Fri Dey 4 Di 08:00-14:00');
-  assert(P['2026-12-25'].sh.length === 1, 'Friday must carry exactly one shift');
-  // Unchanged days, as re-read from the Dey table:
-  assert(has('2026-12-19', 'sh', 0, 480, 'پارسیان') && has('2026-12-19', 'sh', 1200, 1560, 'سینا'), 'Sat Azar 28');
-  assert(has('2026-12-19', 'rest', 480, 840), 'Sat Azar 28 rest 08:00-14:00');
-  assert(has('2026-12-20', 'sh', 840, 1200, 'پارسیان'), 'Sun Azar 29 Parsian 14:00-20:00');
-  assert(has('2026-12-22', 'sh', 840, 1200, 'پردیس'), 'Tue Dey 1 Pardis 14:00-20:00');
-  assert(has('2026-12-23', 'ev', 600, 720, 'امادگی جلسه') && has('2026-12-23', 'ev', 840, 960, 'جلسه'), 'Wed Dey 2 session');
-  assert(has('2026-12-23', 'sh', 1200, 1440, 'دی'), 'Wed Dey 2 Di 20:00-24:00');
-  assert(has('2026-12-24', 'sh', 480, 840, 'سینا'), 'Thu Dey 3 Sina 08:00-14:00');
-});
-
-test('engine follows the Dey-table week: Di suppresses, events do not', () => {
-  const fire = (time, day, utc) => {
-    resetScenario();
-    stackEl().children.length = 0;
-    configureStudyReminder({ time, days: [day], lead: 10 });
-    setNow(...utc);
-    app.checkScheduledReminders();
-    return cardCount();
-  };
-  // Fri Dec 25: the Di morning is a real shift and now suppresses what a free day let through.
-  assert(fire('10:00', 6, [2026, 11, 25, 6, 21]) === 0, 'Di 08:00-14:00 must suppress the Friday 10:00 reminder');
-  // The Isfahan trip is display-only: 21:00 fires where the weekly Friday night shift would block it.
-  assert(fire('21:00', 6, [2026, 11, 25, 17, 21]) === 1, 'Isfahan event must not suppress');
-  // Tue Dec 22: Pardis still suppresses; the party after it does not.
-  assert(fire('17:00', 3, [2026, 11, 22, 13, 21]) === 0, 'Pardis 14:00-20:00 must suppress');
-  assert(fire('21:00', 3, [2026, 11, 22, 17, 21]) === 1, 'party is display-only');
-  // Mon Dec 21: party only, no shift at all (the pattern would also leave Monday free).
-  assert(fire('20:00', 2, [2026, 11, 21, 16, 21]) === 1, 'party-only Monday must let the reminder fire');
-});
-
-test('day detail lists the new events and the Friday Di shift', () => {
+test('calendar, day detail and weekly panel render zero shifts while keeping events', () => {
+  // Day detail: Dey dates with events show no shift + keep the event:
   const detail = iso => { app.renderDayDetail(iso); return documentShim.querySelector('#dayDetail').innerHTML; };
-  const mon = detail('2026-12-21');
-  assert(mon.includes('<div class="shift-row"><span>شیفت ثابتی ثبت نشده</span></div>'), 'Monday shows the no-shift note');
-  assert((mon.match(/shift-row/g) || []).length === 2, 'Monday: exactly the no-shift note and the party row');
-  assert(mon.includes('event-row"><span>مهمونی</span><small>۱۸:۰۰ تا ۲۲:۰۰</small>'), 'Monday party row');
   const tue = detail('2026-12-22');
-  assert(tue.includes('<span>شیفت پردیس</span><small>۱۴:۰۰ تا ۲۰:۰۰</small>'), 'Tuesday Pardis row');
-  assert(tue.includes('event-row"><span>مهمونی</span><small>۲۰:۰۰ تا ۲۴:۰۰</small>'), 'Tuesday party row');
+  assert(tue.includes('<div class="shift-row"><span>شیفتی ثبت نشده</span></div>'), 'Dey 1 shows no-shift note');
+  assert(tue.includes('event-row"><span>مهمونی</span><small>۲۰:۰۰ تا ۲۴:۰۰</small>'), 'Dey 1 keeps party row');
+  assert(!tue.includes('پردیس'), 'Dey 1 has no Pardis shift');
   const fri = detail('2026-12-25');
-  assert(fri.includes('<span>شیفت دی</span><small>۰۸:۰۰ تا ۱۴:۰۰</small>'), 'Friday Di row');
-  assert(fri.includes('event-row"><span>اصفهان</span><small>۱۴:۰۰ تا ۲۴:۰۰</small>'), 'Friday Isfahan row');
-  assert(!fri.includes('پارسیان'), 'no pattern Parsian on that Friday');
+  assert(fri.includes('<div class="shift-row"><span>شیفتی ثبت نشده</span></div>'), 'Dey 4 shows no-shift note');
+  assert(fri.includes('event-row"><span>اصفهان</span><small>۱۴:۰۰ تا ۲۴:۰۰</small>'), 'Dey 4 keeps Isfahan row');
+  assert(!fri.includes('شیفت دی') && !fri.includes('پارسیان'), 'Dey 4 has no Di or Parsian shift');
+
+  // Calendar grid across Azar, Dey and Bahman: zero '● شیفت' markers:
+  for (const monthStart of ['2026-11-22', '2026-12-22', '2027-01-21']) {
+    app.state.calendarStart = monthStart;
+    const grid = documentShim.querySelector('#calendarGrid');
+    grid.children.length = 0;
+    app.renderCalendar();
+    const dayCells = grid.children.filter(c => c.className.includes('cal-day'));
+    const shiftDots = dayCells.filter(c => c.innerHTML.includes('● شیفت'));
+    assert(dayCells.length === 42, `expected 42 day cells for ${monthStart}, got ${dayCells.length}`);
+    assert(shiftDots.length === 0, `expected 0 shift dots for ${monthStart}, got ${shiftDots.length}`);
+  }
+
+  // Weekly panel: all 7 rows show no shifts and keep study targets:
+  const weeklyRows = documentShim.querySelector('#weeklyRows');
+  weeklyRows.children.length = 0;
+  app.renderWeekly();
+  assert(weeklyRows.children.length === 7, `expected 7 weekday rows, got ${weeklyRows.children.length}`);
+  for (const tr of weeklyRows.children) {
+    assert(tr.innerHTML.includes('شیفتی ثبت نشده'), 'weekly row should show no-shift note');
+    assert(!/سینا|پارسیان|پردیس|شیفت دی/.test(tr.innerHTML), 'weekly row must not contain old shift names');
+  }
+  assert(!html.includes('سینا') && !html.includes('پارسیان') && !html.includes('پردیس'),
+    'index.html must not contain any old shift names');
+  const wed = detail('2026-12-23');
+  assert(wed.includes('<div class="shift-row"><span>شیفتی ثبت نشده</span></div>'), 'Wed Dey 2 shows no-shift note');
+  assert(!wed.includes('جلسه'), 'Wed Dey 2 has no session or prep rows');
 });
 
 // ------------------------------------------------------------------- report

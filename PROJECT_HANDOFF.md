@@ -6,7 +6,11 @@
 
 پروژه یک داشبورد شخصی برای اجرای روتین روزانه و برنامه مطالعه آزمون دستیاری بیهوشی ۱۴۰۶ است. داشبورد از فایل روتین اصلی کاربر توسعه یافته و تقویم شمسی، الگوی شیفت‌های ثابت و ثبت ساعات مطالعه را در خود دارد. اکنون Stage A یادآوری‌های زمان‌بندی‌شده درون‌داشبورد به آن اضافه شده است.
 
-## 1b. Latest change (2026-12-16, Azar 25)
+## 1b. Latest change (2026-12-19, Azar 28)
+
+The user's work schedule changed; per request, **all work shifts were removed altogether** (Azar, Dey, all future months, and the fixed weekly pattern — `reminderShiftRules = []`, `weeklyShiftText = [[], ..., []]`, all `sh` entries stripped from `exactPlan`, hardcoded fallback shift map removed from `shiftsFor`), along with all Wednesday «امادگی جلسه» / «جلسه» blocks. Remaining display-only personal events (`ev`: پرداخت اقساط, مهمونی, اصفهان), `rest` blocks, and locked study targets stay intact (`exactPlan` now has 12 entries). The shift-conflict engine stays wired and ready so a new schedule can be plugged in cleanly later.
+
+## 1c. Prior change (2026-12-16, Azar 25 — superseded for shifts)
 
 Next week (Azar 28 – Dey 4 1405) was re-transcribed from the user's new Word table «بازه زمانی.docx» (Dey 1405) and pushed/published on request. Versus the earlier transcription only three days differ: Mon 2026-12-21 (Azar 30) «مهمونی» 18:00–22:00, Tue 2026-12-22 (Dey 1) «مهمونی» 20:00–24:00, Fri 2026-12-25 (Dey 4) Di 08:00–14:00 plus «اصفهان» 14:00–24:00. The new events are `ev` (display-only) like the existing ones. **The rest of the Dey table (Dey 5 – Bahman 2) is NOT entered** — the user asked for next week only; re-read the file when they ask for later weeks.
 
@@ -64,21 +68,13 @@ Sent 2026-12-16. Same two-hour grid, five week-blocks: Azar 28 – Dey 4, Dey 5�
 
 **Important:** برنامه فقط ظرفیت زمانی را نشان می‌دهد. نوع مطالعه، منابع، مرور، تست و محتوای مطالعاتی را به کاربر تحمیل نکن.
 
-## 5. Shift pattern — exact Azar 1405 plan first, fixed pattern as fallback
+## 5. Shift pattern — cleared (all shifts removed on 2026-12-19)
 
-**Exact plan (2026-11-21 .. 2026-12-25, Aban 30 – Dey 4 1405):** transcribed from the user's Word table «بازه زمانی» into the `exactPlan` constant in `index.html`. It governs the calendar display and the reminder shift-conflict engine day by day; dates inside the range with no entry are explicitly shift-free. Conventions (user-confirmed): Sina nights run 20:00–02:00 next day (including the one-off Monday night of 2026-12-14), Parsian nights 20:00–08:00 next day, Di nights end at 24:00. Grid tails at 06:00–08:00 are the previous night shift itself; the two orphan tails (Saturdays of Azar 14/28) are stored verbatim. Wednesday «امادگی جلسه»/«جلسه» and the one-off «پرداخت اقساط» (2026-12-17 16:00–18:00) are display-only in the calendar day detail; «استراحت» blocks are display-only and never suppress reminders. **Update 2026-12-16:** the last week (Azar 28 – Dey 4) now follows the Dey 1405 table — see section 1b; the plan holds 34 dated entries, and 2026-11-30 is the only in-range day without one. After 2026-12-25 the fixed weekly pattern below applies again (user choice).
+Per the user's request («برنامه کاری من متفاوت شد / تمام شیفت های ماه دی و ماه های بعدیش حذف شوند / شیفت ها همگی حذف شوند»), all shifts (previous Azar/Dey `exactPlan` shifts and the fixed weekly fallback) were deleted. `reminderShiftRules` is `[]`, `weeklyShiftText` is `[[],[],[],[],[],[],[]]`, `exactPlan` holds only the 12 remaining non-shift `ev`/`rest` entries (Aban 30 – Dey 4 1405; Wednesday sessions also removed), and `shiftsFor()` returns `[]` for every date. The shift-conflict engine (`shiftIntervalsAround`, `overlapsShift`, `insideShift`) remains in place so adding a new work schedule later does not require rewriting the engine.
 
-## 5b. Fixed work-shift pattern (fallback outside the exact plan)
+## 5b. Fixed work-shift pattern (removed)
 
-- Saturday / شنبه: Sina ۲۰:۰۰–۰۲:۰۰ Sunday.
-- Sunday / یکشنبه: Parsian ۲۰:۰۰–۰۸:۰۰ Monday.
-- Tuesday / سه‌شنبه: Pardis ۱۴:۰۰–۲۰:۰۰.
-- Wednesday / چهارشنبه: Di ۲۰:۰۰–۰۰:۰۰ Thursday.
-- Thursday / پنج‌شنبه: Sina ۰۸:۰۰–۱۴:۰۰.
-- Friday / جمعه: Parsian ۰۸:۰۰–۱۴:۰۰.
-- Friday / جمعه: Parsian ۲۰:۰۰–۰۸:۰۰ Saturday.
-
-The engine treats overnight shifts as continuous intervals crossing midnight. No reminder is generated for a shift itself.
+Previously: Sat Sina night, Sun Parsian night, Tue Pardis, Wed Di night, Thu Sina day, Fri Parsian day + night. Cleared on 2026-12-19; awaiting the user's new work schedule.
 
 ## 6. Prior artifact / reliability history
 
@@ -103,7 +99,7 @@ Files in this package:
 - `tests/run-tests.mjs` — reproducible Node-only regression suite: extracts the inline script, runs `node --check`, executes it in a `vm` sandbox with DOM/localStorage/Notification shims and a controllable clock, and asserts shift/reminder/notification logic plus the PWA manifest and service-worker behaviour. No browser, no downloads, ~1 s.
 - `run_tests.bat` — one-click Windows runner for the suite.
 - `manifest.webmanifest` — PWA manifest (Stage C): name «روتین و دستیاری», rtl/fa, standalone display, `start_url ./index.html`, 192/512 icons.
-- `sw.js` — service worker (Stage C): versioned cache `toloe-aram-pwa-v3` (bumped v2→v3 with the Dey week-1 update); precached shell; network-first for navigations (updates flow when the server runs), cache-first for other same-origin assets; activate prunes old cache versions. **Rule: bump the `CACHE` string whenever `index.html` or a shell asset changes.**
+- `sw.js` — service worker (Stage C): versioned cache `toloe-aram-pwa-v4` (bumped v3→v4 when all shifts were removed); precached shell; network-first for navigations (updates flow when the server runs), cache-first for other same-origin assets; activate prunes old cache versions. **Rule: bump the `CACHE` string whenever `index.html` or a shell asset changes.**
 - `icons/icon-192.png`, `icons/icon-512.png` — generated sunrise icons; regenerate with `py tools/make-icons.py` (pure stdlib).
 - `tools/make-icons.py` — icon generator (zlib/struct PNG writer, no image packages).
 - `.gitignore` — version-control exclusions (Python cache, test tmp, `node_modules/`, tooling workspace).
@@ -183,14 +179,8 @@ UI additions:
 Two layers:
 
 1. **Local reproducible suite (run before/after every change):**
-   `node tests/run-tests.mjs` — **37/37 passed** on the user's Windows machine (2026-12-16).
-   Covers script syntax, initial state shape, all seven shift intervals incl. overnight spans,
-   end-exclusive boundaries, free-interval checks, reminder firing/dedup/shift-suppression/
-   done-skip/global-pause, Stage B system-notification paths, backup schemaVersion-4,
-   Stage C manifest/service-worker behaviour, the exact Azar 1405 plan (range coverage,
-   night conventions, pattern differences, morning tails, display, revert after Dey 4,
-   rest/events never suppressing), and the Dey-table week (changed vs unchanged days,
-   the new Friday Di shift suppressing while «مهمونی»/«اصفهان» stay display-only, day-detail rows).
+   `node tests/run-tests.mjs` — **25/25 passed** on the user's Windows machine (2026-12-19).
+   Covers script syntax, initial state shape, complete shift removal across all weekdays and future months (zero shift intervals, zero suppression in formerly shift-blocked windows), reminder firing/dedup/done-skip/global-pause, Stage B system-notification paths, backup schemaVersion-4, Stage C manifest/service-worker behaviour (`v4`), preservation of non-shift personal events/rest in `exactPlan`, and shift-free rendering in calendar, day detail and weekly panel.
 2. **Prior browser-level run (container, 2026-11):** **19/19 passed** — details in `TEST_REPORT.md`.
 
 Covered:
@@ -225,9 +215,9 @@ Test environment note: browser navigation to container-local URLs was blocked by
 
 These are options, not authorization to implement automatically:
 
-### Exact plan — remaining weeks of Dey 1405
+### New work schedule
 
-- Weeks Dey 5–11, 12–18, 19–25 and 26–Bahman 2 exist in the user's «بازه زمانی.docx» (Dey 1405) but are not in `exactPlan`; after 2026-12-25 the weekly pattern applies. When the user asks, extend `exactPlanRange.end` and the entries, apply the confirmed night conventions (or re-confirm them), update the weekly-panel note and tests.
+- The user's work schedule changed and all old shifts (Azar, Dey, future months, and weekly pattern) were removed on 2026-12-19. When the user provides the new schedule, populate `reminderShiftRules`, `exactPlan`, and/or `weeklyShiftText` accordingly (and revisit study targets if requested).
 
 ### Stage D — Web Push, closed-browser and cross-device
 
